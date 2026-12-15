@@ -32,9 +32,8 @@ def load_data():
     missing = needed.difference(data.columns)
     if missing:
         raise ValueError(f"Dataset is missing required columns: {sorted(missing)}")
-    # Explicit dates use a two-digit year. Pandas may interpret 69-99 as 1969-1999;
-    # retain parsed years rather than attempting to infer a century from display text.
-    data["release_year"] = pd.to_numeric(data["release_date"].astype("string").str.extract(r"(\\d{2})$")[0], errors="coerce")
+    # Source dates contain two-digit years, so the century remains ambiguous.
+    data["release_year"] = pd.to_numeric(data["release_date"].astype("string").str.extract(r"(\d{2})$")[0], errors="coerce")
     # Two-digit source years are ambiguous; use 1970–1999 and 2000–2069 convention.
     # Revisit this rule if the original source supplies full four-digit dates.
     data["release_year"] = data["release_year"].apply(lambda year: (2000 + year if year <= 69 else 1900 + year) if pd.notna(year) else float("nan"))
