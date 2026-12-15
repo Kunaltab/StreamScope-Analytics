@@ -3,8 +3,7 @@ from pathlib import Path
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import linear_kernel
+from recommender import build_model, recommend
 
 DATA_PATH = Path(__file__).resolve().parent / "netflix_data.csv"
 
@@ -35,49 +34,18 @@ def load_data():
         raise ValueError(f"Dataset is missing required columns: {sorted(missing)}")
     # Explicit dates use a two-digit year. Pandas may interpret 69-99 as 1969-1999;
     # retain parsed years rather than attempting to infer a century from display text.
-    data["release_date"] = pd.to_datetime(
-        data["release_date"], format="%d-%b-%y", errors="coerce"
-    )
-    data["release_year"] = data["release_date"].dt.year
+    data["release_year"] = pd.to_numeric(data["release_date"].astype("string").str.extract(r"(\\d{2})$")[0], errors="coerce")
+    # Two-digit source years are ambiguous; use 1970–1999 and 2000–2069 convention.
+    # Revisit this rule if the original source supplies full four-digit dates.
+    data["release_year"] = data["release_year"].apply(lambda year: (2000 + year if year <= 69 else 1900 + year) if pd.notna(year) else float("nan"))
+    data["release_date"] = pd.to_datetime(data["release_date"], format="%d-%b-%y", errors="coerce")
     data["imdb_score"] = pd.to_numeric(data["imdb_score"], errors="coerce")
     return data.reset_index(drop=True)
 
 
 @st.cache_resource
-def build_model(genres, summaries):
-    combined = (pd.Series(genres).fillna("").astype(str) + " " +
-                pd.Series(summaries).fillna("").astype(str)).tolist()
-    if not any(text.strip() for text in combined):
-        return None
-    vectorizer = TfidfVectorizer(stop_words="english")
-    return vectorizer.fit_transform(combined)
-
-
-def recommend(title, data, matrix, top_n=5):
-    """Return distinct title recommendations, excluding the selected title."""
-    if matrix is None or data.empty:
-        return []
-    matching = data.index[data["title"].eq(title)].tolist()
-    if not matching:
-        return []
-    idx = matching[0]
-    scores = linear_kernel(matrix[idx], matrix).ravel()
-    ranked = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
-    selected_normalized = str(title).strip().casefold()
-    seen = {selected_normalized}
-    results = []
-    for i in ranked:
-        candidate = data.at[i, "title"]
-        if pd.isna(candidate):
-            continue
-        normalized = str(candidate).strip().casefold()
-        if not normalized or normalized in seen or scores[i] <= 0:
-            continue
-        results.append((str(candidate), float(scores[i])))
-        seen.add(normalized)
-        if len(results) >= top_n:
-            break
-    return results
+def cached_model(genres, summaries):
+    return build_model(genres, summaries)
 
 
 st.title("🎬 StreamScope | Content Intelligence")
@@ -94,13 +62,12 @@ st.sidebar.header("🎛 Explore catalog")
 selected_types = st.sidebar.multiselect("Content Type", types, default=types)
 
 available_years = df["release_year"].dropna().astype(int)
-if not available_years.empty:
+if available_years.nunique() == 1:
+    selected_years = (int(available_years.iloc[0]),) * 2
+    st.sidebar.caption(f"Release year: {selected_years[0]}")
+elif not available_years.empty:
     first, last = int(available_years.min()), int(available_years.max())
-    selected_years = st.sidebar.slider(
-        "Release Year", min_value=first, max_value=last,
-        value=(max(first, 2015), min(last, 2021))
-        if max(first, 2015) <= min(last, 2021) else (first, last),
-    )
+    selected_years = st.sidebar.slider("Release Year", min_value=first, max_value=last, value=(first, last))
 else:
     selected_years = None
     st.sidebar.info("No valid release years found.")
@@ -164,6 +131,7 @@ else:
     fig.update_layout(template="plotly_dark")
     st.plotly_chart(fig, use_container_width=True)
 
+st.download_button("⬇️ Download Filtered CSV", filtered.to_csv(index=False).encode("utf-8"), "filtered_catalog.csv", "text/csv")
 st.divider()
 st.subheader("🤖 Content-Based Recommendations")
 st.caption("Similarities are based on title genre and summary, not viewing history or ratings.")
@@ -174,7 +142,7 @@ else:
     selected_title = st.selectbox("Select a Title", titles)
     if st.button("Generate Recommendations", type="primary"):
         try:
-            tfidf_matrix = build_model(tuple(df["genre"].fillna("")),
+            tfidf_matrix = cached_model(tuple(df["genre"].fillna("")),
                                        tuple(df["summary"].fillna("")))
             recs = recommend(selected_title, df, tfidf_matrix)
         except ValueError:
