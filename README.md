@@ -12,6 +12,8 @@ The project combines catalog exploration with a **TF-IDF similarity recommender*
 - Compare the top countries listed for catalog availability.
 - Generate up to five **distinct** content-based recommendations with cosine similarity scores.
 - Explore the dataset in the accompanying `Netflix.ipynb` notebook.
+- Export the currently filtered catalog as a CSV file.
+- Run automated unit tests for recommendation edge cases.
 
 ## Tech stack
 
@@ -22,8 +24,10 @@ The notebook also uses NumPy, Seaborn, and Matplotlib.
 ## Repository structure
 
 ```text
-Netflix-Movie-Recommendation-System/
-├── app.py              # Streamlit dashboard + recommender
+StreamScope-Analytics/
+├── app.py              # Streamlit dashboard interface
+├── recommender.py      # Independent TF-IDF recommendation logic
+├── tests/              # Automated unit tests
 ├── Netflix.ipynb       # Exploratory data analysis
 ├── netflix_data.csv    # Input catalog dataset
 ├── requirements.txt    # Python dependencies
@@ -36,8 +40,8 @@ Netflix-Movie-Recommendation-System/
 1. Clone the repository and enter its directory:
 
    ```bash
-   git clone https://github.com/Kunaltab/Netflix-Movie-Recommendation-System.git
-   cd Netflix-Movie-Recommendation-System
+   git clone https://github.com/Kunaltab/StreamScope-Analytics.git
+   cd StreamScope-Analytics
    ```
 
 2. Create and activate a virtual environment (Python 3.10+ recommended):
@@ -55,7 +59,13 @@ Netflix-Movie-Recommendation-System/
    pip install -r requirements.txt
    ```
 
-4. Start the dashboard:
+4. Run the automated tests:
+
+   ```bash
+   python -m unittest discover -s tests -v
+   ```
+
+5. Start the dashboard:
 
    ```bash
    streamlit run app.py
@@ -73,6 +83,10 @@ Keep `netflix_data.csv` beside `app.py`.
 
 The similarity percentage describes text-vector similarity, **not** a likelihood that a viewer will enjoy the title. Recommendations use the full catalog, independent of dashboard sidebar filters.
 
+## Notes on release years
+
+The dataset's `Release Date` column contains two-digit years. The app currently applies a fixed pivot (00–69 → 2000–2069; 70–99 → 1970–1999). That cannot reconstruct the correct century for every historical title, so verify against an authoritative four-digit source before treating all release years as exact. Rows with missing or unparseable years may be excluded from year-based charts.
+
 ## Data quality and limitations
 
 - This is a portfolio/educational project; it is not affiliated with or endorsed by Netflix.
@@ -80,18 +94,16 @@ The similarity percentage describes text-vector similarity, **not** a likelihood
 - The `release_date` field uses two-digit years (`%d-%b-%y`); ambiguous century interpretation and incomplete dates may affect year-based analysis.
 - Repeated titles, inconsistent genre labels, and missing text may affect recommendations.
 - The recommendation method does not consider user preferences, watching history, or feedback.
-- No offline recommendation quality benchmark, model tests, or deployed demo URL is included yet.
+- Unit tests are provided, but there is no offline recommendation-quality benchmark with labeled relevance judgments or verified deployed demo URL yet.
 
 ## Improvements to explore next
 
 - Standardize and validate release years, genres, and country names.
-- Add automated tests for title deduplication, empty descriptions, and date parsing.
+- Expand test coverage to dashboard filters and release-year validation.
 - Add optional recommendation filters (movie/series, genre, and release year).
 - Report recommendation evaluation metrics such as precision@k on an appropriate labeled relevance dataset.
 - Add screenshots and a deployed Streamlit demo link once verified.
 
-## Suggested repository name
+## Portfolio presentation
 
-`StreamScope-Analytics`
-
-**Suggested GitHub About description:** Netflix content intelligence dashboard built with Python, Streamlit, Plotly, and TF-IDF NLP for catalog analytics and movie recommendations.
+Add screenshots of the real dashboard and a live Streamlit deployment URL after deployment and verification. Avoid presenting content-similarity scores as predicted viewer ratings.
